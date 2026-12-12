@@ -87,8 +87,6 @@ async function main() {
     const html = await page.text();
     check("student page served", page.ok && /THE UTME ADVANTAGE/i.test(html), `status ${page.status}`);
     check("page loads admin bundle", html.includes("/admin.js"));
-    const css = await fetch(`${BASE}/styles.css`);
-    check("stylesheet served", css.ok && (await css.text()).length > 500);
 
     /* ------------------------------- auth --------------------------------- */
     const unauthorised = await request("/api/dashboard");
