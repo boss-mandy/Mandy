@@ -247,7 +247,13 @@ function validateQuestion(body) {
       examType,
       topic: text(body.topic, 160),
       difficulty: ["easy", "medium", "hard"].includes(String(body.difficulty)) ? String(body.difficulty) : "medium",
-      imageUrl: text(body.image_url, 500),
+      imageUrl: (function (raw) {
+        var value = text(raw, 400000);
+        if (!value) return "";
+        if (/^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,/i.test(value)) return value;
+        if (/^https?:\/\//i.test(value)) return value;
+        return "";
+      })(body.image_url),
       questionType,
       marks: int(body.marks, 1, 1, 100),
       published: body.published === undefined ? true : Boolean(body.published)
