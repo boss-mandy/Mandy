@@ -164,7 +164,8 @@ async function main() {
     const submitted = await request(`/api/attempts/${practiceId}/submit`, {
       method: "POST", token, body: { answers: { [practiceQuestions[0].id]: "A" } }
     });
-    check("practice submission marked on server", submitted.status === 200 && submitted.data.score !== undefined,
+    const submittedResult = submitted.data.result || submitted.data;
+    check("practice submission marked on server", submitted.status === 200 && submittedResult.score !== undefined,
       JSON.stringify(submitted.data).slice(0, 240));
 
     const results = await request("/api/results", { token });
@@ -242,7 +243,8 @@ async function main() {
     const examSubmit = await request(`/api/attempts/${examAttempt.id}/submit`, {
       method: "POST", token, body: { answers: examAnswers }
     });
-    check("examination submitted", examSubmit.status === 200 && examSubmit.data.score !== undefined,
+    const examResult = examSubmit.data.result || examSubmit.data;
+    check("examination submitted", examSubmit.status === 200 && examResult.score !== undefined,
       JSON.stringify(examSubmit.data).slice(0, 240));
 
     const heldResults = await request("/api/results", { token });
