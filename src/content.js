@@ -495,10 +495,15 @@ router.get("/results", asyncRoute(async (req, res) => {
   );
   const released = await releasedMap(result.rows);
   res.json({
-    results: result.rows.map(row => ({
-      ...row,
-      released: row.exam_id ? Boolean(released.get(String(row.exam_id))) : true
-    }))
+    results: result.rows.map(row => {
+      const isReleased = row.exam_id ? Boolean(released.get(String(row.exam_id))) : true;
+      return {
+        ...row,
+        score: isReleased ? row.score : null,
+        total: isReleased ? row.total : null,
+        released: isReleased
+      };
+    })
   });
 }));
 
