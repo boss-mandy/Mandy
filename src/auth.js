@@ -188,4 +188,40 @@ router.post("/password", authenticate, asyncRoute(async (req, res) => {
   res.json({ message: "Password updated." });
 }));
 
+/* ---------------------------- first-run setup ---------------------------- */
+
+router.get("/setup/status", asyncRoute(async (_req, res) => {
+  const existing = await one("SELECT COUNT(*) AS total FROM cbt_users WHERE role='admin'");
+  const total = Number((existing && (existing.total ?? existing.count)) || 0);
+  res.json({ needs_setup: total === 0, admins: total });
+}));
+
+router.post("/setup/admin", asyncRoute(async (req, res) => {
+  const name = text(req.body && req.body.name, 100);
+  const email = text(req.body && req.body.email, 254).toLowerCase();
+  const password = String((req.body && req.body.password) || "");
+
+  if (name.length < 2) return res.status(400).json({ error: "Enter the administrator's full name." });
+  if (!isEmail(email)) return res.status(400).json({ error: "Enter a valid email address." });
+  if (password.length < 10 || password.length > 128) {
+    return res.status(400).json({ error: "Password must contain 10 to 128 characters." });
+  }
+
+  const existing = await one("SELECT COUNT(*) AS total FROM cbt_users WHERE role='admin'");
+  if (Number((existing && (existing.total ?? existing.count)) || 0) > 0) {
+    return res.status(409).json({ error: "An administrator already exists. Sign in instead." });
+  }
+
+  const hash = await bcrypt.hash(password, 12);
+  const result = await query(
+    `INSERT INTO cbt_users(name, email, password_hash, role, status)
+     VALUES($1,$2,$3,'admin','active')
+     RETURNING id, name, email, role, status, created_at`,
+    [name, email, hash]
+  );
+  const user = result.rows[0];
+  await audit({ user: { id: user.id, email: user.email } }, "admin_setup", "First administrator account created");
+  res.status(201).json({ message: "Administrator account created.", token: await makeToken(user), user: safeUser(user) });
+}));
+
 module.exports = { router, authenticate, loadAccount, adminOnly, safeUser, makeToken, assertSecret, getSecret };
