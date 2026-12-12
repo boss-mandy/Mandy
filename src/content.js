@@ -119,7 +119,7 @@ router.get("/dashboard", asyncRoute(async (req, res) => {
       exams_taken: attempts.rowCount,
       average_percent: average,
       questions_available: Number(questions.c || 0),
-      subjects_available: Number(subjects.c || 0),
+      subjects_available: Number((subjects.rows && subjects.rows[0] && subjects.rows[0].c) || 0),
       documents: Number(pdfs.c || 0)
     },
     recent_results: attempts.rows,
