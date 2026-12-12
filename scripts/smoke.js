@@ -168,10 +168,10 @@ async function main() {
     check("practice submission marked on server", submitted.status === 200 && submittedResult.score !== undefined,
       JSON.stringify(submitted.data).slice(0, 240));
 
-    const results = await request("/api/results", { token });
-    check("results list contains the attempt", results.status === 200 &&
-      (results.data.results || []).some(r => String(r.id) === String(practiceId)),
-      `count ${(results.data.results || []).length}`);
+    const resultList = await request("/api/results", { token });
+    check("results list contains the attempt", resultList.status === 200 &&
+      (resultList.data.results || []).some(r => String(r.id) === String(practiceId)),
+      `count ${(resultList.data.results || []).length}`);
 
     /* ------------------------- admin question CRUD ------------------------ */
     const createdQuestion = await request("/api/admin/questions", {
