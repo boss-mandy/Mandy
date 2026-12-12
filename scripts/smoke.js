@@ -86,7 +86,7 @@ async function main() {
     const page = await fetch(`${BASE}/`);
     const html = await page.text();
     check("student page served", page.ok && /THE UTME ADVANTAGE/i.test(html), `status ${page.status}`);
-    check("page loads admin bundle", html.includes("/admin.js"));
+    check("page loads app bundle", html.includes("/app.js") && html.includes("/offline.js"));
     const adminPage = await fetch(`${BASE}/admin`);
     const adminHtml = await adminPage.text();
     check("admin portal served", adminPage.ok && adminHtml.includes("/admin/admin.js"), `status ${adminPage.status}`);
