@@ -105,13 +105,13 @@ app.use((error, _req, res, _next) => {
 });
 
 async function start() {
+  await initDatabase();
   try {
-    auth.assertSecret();
+    await auth.assertSecret();
   } catch (error) {
     console.error(`Startup blocked: ${error.message}`);
     process.exit(1);
   }
-  await initDatabase();
   if (!ai.providerConfig()) {
     console.warn("AI tutor: no provider key found. Add OPENAI_API_KEY (or OPENROUTER/GROQ/GEMINI, or AI_BASE_URL for a self-hosted model).");
   }
