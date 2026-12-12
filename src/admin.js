@@ -725,4 +725,254 @@ router.get("/backup", asyncRoute(async (req, res) => {
   res.json(snapshot);
 }));
 
+/* ---------------------- videos, settings, payments, analytics ---------------------- */
+
+const crypto = require("crypto");
+
+let extrasReady = null;
+function ensureExtras() {
+  if (!extrasReady) {
+    extrasReady = (async () => {
+      await query(`CREATE TABLE IF NOT EXISTS cbt_videos (
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT DEFAULT '', subject_id INTEGER,
+        topic TEXT DEFAULT '', playlist TEXT DEFAULT '', url TEXT NOT NULL, platform TEXT DEFAULT '',
+        status TEXT DEFAULT 'draft', created_by INTEGER, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`);
+      await query(`CREATE TABLE IF NOT EXISTS cbt_subscriptions (
+        id TEXT PRIMARY KEY, student_id INTEGER, plan TEXT DEFAULT 'standard', status TEXT DEFAULT 'pending',
+        reference TEXT DEFAULT '', amount INTEGER DEFAULT 0, starts_at TIMESTAMP, expires_at TIMESTAMP,
+        verified INTEGER DEFAULT 0, note TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`);
+    })().catch((error) => { extrasReady = null; throw error; });
+  }
+  return extrasReady;
+}
+
+router.get("/videos", asyncRoute(async (_req, res) => {
+  await ensureExtras();
+  const rows = await query(
+    `SELECT v.*, s.name AS subject FROM cbt_videos v
+     LEFT JOIN cbt_subjects s ON s.id = v.subject_id ORDER BY v.created_at DESC`
+  );
+  res.json({ videos: rows.rows });
+}));
+
+router.post("/videos", asyncRoute(async (req, res) => {
+  await ensureExtras();
+  const title = text(req.body && req.body.title, 200);
+  const url = text(req.body && req.body.url, 800);
+  if (!title) return res.status(400).json({ error: "A video title is required." });
+  if (!/^https?:\/\//i.test(url)) return res.status(400).json({ error: "Enter a full video link starting with http(s)://." });
+  const id = crypto.randomUUID();
+  await query(
+    `INSERT INTO cbt_videos(id, title, description, subject_id, topic, playlist, url, platform, status, created_by)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [id, title, text(req.body.description, 1000), req.body.subject_id ? int(req.body.subject_id, 1, 1e9) : null,
+      text(req.body.topic, 160), text(req.body.playlist, 160), url,
+      text(req.body.platform, 60) || (/youtu/i.test(url) ? "YouTube" : "Web"),
+      req.body.status === "published" ? "published" : "draft", req.user ? req.user.id : null]
+  );
+  await audit(req, "video_created", title);
+  res.status(201).json({ message: "Video saved.", id: id });
+}));
+
+router.patch("/videos/:id", asyncRoute(async (req, res) => {
+  await ensureExtras();
+  const existing = await one("SELECT * FROM cbt_videos WHERE id=$1", [req.params.id]);
+  if (!existing) return res.status(404).json({ error: "Video not found." });
+  const body = req.body || {};
+  await query(
+    `UPDATE cbt_videos SET title=$1, description=$2, subject_id=$3, topic=$4, playlist=$5, url=$6, status=$7 WHERE id=$8`,
+    [body.title !== undefined ? text(body.title, 200) : existing.title,
+      body.description !== undefined ? text(body.description, 1000) : existing.description,
+      body.subject_id !== undefined ? (body.subject_id ? int(body.subject_id, 1, 1e9) : null) : existing.subject_id,
+      body.topic !== undefined ? text(body.topic, 160) : existing.topic,
+      body.playlist !== undefined ? text(body.playlist, 160) : existing.playlist,
+      body.url !== undefined ? text(body.url, 800) : existing.url,
+      body.status !== undefined ? (body.status === "published" ? "published" : "draft") : existing.status,
+      req.params.id]
+  );
+  await audit(req, "video_updated", existing.title);
+  res.json({ message: "Video updated." });
+}));
+
+router.delete("/videos/:id", asyncRoute(async (req, res) => {
+  await ensureExtras();
+  await query("DELETE FROM cbt_videos WHERE id=$1", [req.params.id]);
+  await audit(req, "video_deleted", req.params.id);
+  res.json({ message: "Video deleted." });
+}));
+
+const SETTING_DEFAULTS = {
+  app_name: "The UTME Advantage",
+  registration_open: "1",
+  default_exam_minutes: "40",
+  default_question_count: "40",
+  pass_mark: "50",
+  announcements_enabled: "1",
+  practice_enabled: "1",
+  tutor_enabled: "1",
+  support_email: ""
+};
+
+router.get("/settings", asyncRoute(async (_req, res) => {
+  const rows = await query("SELECT key, value FROM cbt_settings WHERE key LIKE 'app:%'");
+  const stored = {};
+  rows.rows.forEach((row) => { stored[String(row.key).replace(/^app:/, "")] = String(row.value); });
+  const aiConfigured = Boolean(
+    process.env.OPENAI_API_KEY || process.env.OPENROUTER_API_KEY || process.env.GROQ_API_KEY ||
+    process.env.GEMINI_API_KEY || process.env.AI_BASE_URL
+  );
+  res.json({ settings: Object.assign({}, SETTING_DEFAULTS, stored), ai_configured: aiConfigured });
+}));
+
+router.patch("/settings", asyncRoute(async (req, res) => {
+  const body = req.body || {};
+  const keys = Object.keys(SETTING_DEFAULTS);
+  for (const key of keys) {
+    if (body[key] === undefined) continue;
+    const value = text(body[key], 300);
+    const existing = await one("SELECT key FROM cbt_settings WHERE key=$1", ["app:" + key]);
+    if (existing) await query("UPDATE cbt_settings SET value=$1 WHERE key=$2", [value, "app:" + key]);
+    else await query("INSERT INTO cbt_settings(key, value) VALUES($1,$2)", ["app:" + key, value]);
+  }
+  await audit(req, "settings_changed", Object.keys(body).join(", ").slice(0, 200));
+  res.json({ message: "Settings saved." });
+}));
+
+router.get("/payments", asyncRoute(async (_req, res) => {
+  await ensureExtras();
+  const rows = await query(
+    `SELECT p.*, u.name AS student, u.email AS email FROM cbt_subscriptions p
+     LEFT JOIN cbt_users u ON u.id = p.student_id ORDER BY p.created_at DESC LIMIT 200`
+  );
+  res.json({ payments: rows.rows });
+}));
+
+router.post("/payments", asyncRoute(async (req, res) => {
+  await ensureExtras();
+  const body = req.body || {};
+  const studentId = int(body.student_id, 1, 1e9);
+  const student = await one("SELECT id FROM cbt_users WHERE id=$1", [studentId]);
+  if (!student) return res.status(404).json({ error: "Student not found." });
+  const reference = text(body.reference, 120);
+  if (reference.length < 4) return res.status(400).json({ error: "Enter the payment reference from your provider." });
+  await query(
+    `INSERT INTO cbt_subscriptions(id, student_id, plan, status, reference, amount, starts_at, expires_at, verified, note)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [crypto.randomUUID(), studentId, text(body.plan, 60) || "standard",
+      body.verified ? "active" : "pending", reference, int(body.amount, 0, 0, 100000000),
+      body.starts_at || null, body.expires_at || null, body.verified ? 1 : 0, text(body.note, 300)]
+  );
+  await audit(req, "payment_recorded", reference);
+  res.status(201).json({ message: "Subscription recorded." });
+}));
+
+router.patch("/payments/:id", asyncRoute(async (req, res) => {
+  await ensureExtras();
+  const status = req.body && req.body.status === "active" ? "active" : "pending";
+  await query("UPDATE cbt_subscriptions SET status=$1, verified=$2 WHERE id=$3",
+    [status, status === "active" ? 1 : 0, req.params.id]);
+  await audit(req, "payment_updated", req.params.id + " → " + status);
+  res.json({ message: "Subscription updated." });
+}));
+
+router.get("/analytics", asyncRoute(async (_req, res) => {
+  const [users, attempts, exams, subjects, questions] = await Promise.all([
+    query("SELECT id, role, status, created_at FROM cbt_users"),
+    query("SELECT * FROM cbt_attempts"),
+    query("SELECT id, title, subject_id, published FROM cbt_exams"),
+    query("SELECT id, name FROM cbt_subjects"),
+    query("SELECT id, subject_id, difficulty, published FROM cbt_questions")
+  ]);
+
+  const students = users.rows.filter((u) => u.role !== "admin");
+  const now = Date.now();
+  const weeks = [];
+  for (let i = 7; i >= 0; i--) {
+    const end = now - i * 7 * 86400000;
+    const start = end - 7 * 86400000;
+    const label = new Date(end).toLocaleDateString("en-NG", { day: "2-digit", month: "short" });
+    weeks.push({
+      label: label,
+      registrations: students.filter((u) => {
+        const t = toMillis(u.created_at);
+        return t >= start && t < end;
+      }).length
+    });
+  }
+
+  const submitted = attempts.rows.filter((a) => String(a.status || "").toLowerCase() !== "in_progress");
+  const subjectName = {};
+  subjects.rows.forEach((s) => { subjectName[s.id] = s.name; });
+  const examSubject = {};
+  exams.rows.forEach((e) => { examSubject[e.id] = subjectName[e.subject_id] || "Other"; });
+
+  const bySubject = {};
+  submitted.forEach((a) => {
+    const key = examSubject[a.exam_id] || subjectName[a.subject_id] || "Other";
+    const total = Number(a.total || 0);
+    if (!total) return;
+    bySubject[key] = bySubject[key] || { subject: key, attempts: 0, sum: 0 };
+    bySubject[key].attempts += 1;
+    bySubject[key].sum += (Number(a.score || 0) / total) * 100;
+  });
+  const subjectPerformance = Object.keys(bySubject).map((key) => ({
+    subject: key,
+    attempts: bySubject[key].attempts,
+    average: Math.round(bySubject[key].sum / bySubject[key].attempts)
+  })).sort((a, b) => b.average - a.average);
+
+  const buckets = [{ label: "0–39%", count: 0 }, { label: "40–49%", count: 0 },
+    { label: "50–59%", count: 0 }, { label: "60–69%", count: 0 }, { label: "70%+", count: 0 }];
+  submitted.forEach((a) => {
+    const total = Number(a.total || 0);
+    if (!total) return;
+    const pct = (Number(a.score || 0) / total) * 100;
+    const index = pct < 40 ? 0 : pct < 50 ? 1 : pct < 60 ? 2 : pct < 70 ? 3 : 4;
+    buckets[index].count += 1;
+  });
+
+  const participation = exams.rows.slice(0, 8).map((e) => ({
+    title: e.title,
+    attempts: attempts.rows.filter((a) => String(a.exam_id) === String(e.id)).length
+  }));
+
+  const difficulty = { easy: 0, medium: 0, hard: 0 };
+  questions.rows.forEach((q) => {
+    const key = ["easy", "medium", "hard"].includes(String(q.difficulty)) ? String(q.difficulty) : "medium";
+    difficulty[key] += 1;
+  });
+
+  res.json({
+    registrations: weeks,
+    subject_performance: subjectPerformance,
+    score_distribution: buckets,
+    participation: participation,
+    difficulty: difficulty,
+    totals: {
+      students: students.length,
+      active: students.filter((u) => u.status !== "suspended").length,
+      attempts: submitted.length,
+      questions: questions.rows.length,
+      published_questions: questions.rows.filter((q) => q.published).length,
+      exams: exams.rows.length,
+      published_exams: exams.rows.filter((e) => e.published).length
+    }
+  });
+}));
+
+router.get("/ai/knowledge", asyncRoute(async (_req, res) => {
+  const rows = await query(
+    `SELECT p.id, p.title, p.subject_id, p.topic, p.category, p.status, p.pages, p.created_at,
+            s.name AS subject,
+            (SELECT COUNT(*) FROM cbt_pdf_chunks c WHERE c.pdf_id = p.id) AS chunks
+     FROM cbt_pdfs p LEFT JOIN cbt_subjects s ON s.id = p.subject_id
+     ORDER BY p.created_at DESC`
+  );
+  const aiConfigured = Boolean(
+    process.env.OPENAI_API_KEY || process.env.OPENROUTER_API_KEY || process.env.GROQ_API_KEY ||
+    process.env.GEMINI_API_KEY || process.env.AI_BASE_URL
+  );
+  res.json({ documents: rows.rows, ai_configured: aiConfigured });
+}));
+
 module.exports = { router, toMillis };
