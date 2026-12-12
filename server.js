@@ -87,6 +87,9 @@ app.use("/api", (_req, res) => res.status(404).json({ error: "Endpoint not found
 
 const publicDir = path.join(__dirname, "public");
 app.use(express.static(publicDir, { maxAge: "1h", extensions: ["html"] }));
+// Administrator application lives at /admin and is separate from the student app.
+app.use("/admin", express.static(path.join(publicDir, "admin"), { maxAge: "1h" }));
+app.get(["/admin", "/admin/*"], (_req, res) => res.sendFile(path.join(publicDir, "admin", "index.html")));
 
 app.get("*", (req, res, next) => {
   if (req.path.startsWith("/api/")) return next();
