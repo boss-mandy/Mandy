@@ -1,0 +1,19 @@
+{
+  "name": "The UTME Advantage",
+  "short_name": "UTME Advantage",
+  "description": "Nigerian UTME/WAEC CBT practice, examinations, PDF library and AI learning tutor.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#202020",
+  "theme_color": "#202020",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%2328ad58'/%3E%3Ctext x='96' y='126' font-size='78' font-family='Georgia,serif' fill='%23202020' text-anchor='middle'%3EUTME%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
