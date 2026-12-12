@@ -78,7 +78,8 @@ async function createAttempt({ userId, subjectId, examType, questions, durationM
   const result = await query(
     `INSERT INTO cbt_attempts
        (user_id, subject_id, exam_type, questions, answers, started_at, ends_at, status, exam_id, flagged, theory_answers)
-     VALUES($1,$2,$3,$4,'{}',$5,$6,'in_progress',$7,'[]','{}')`,
+     VALUES($1,$2,$3,$4,'{}',$5,$6,'in_progress',$7,'[]','{}')
+     RETURNING id`,
     [userId, subjectId, examType, JSON.stringify(questions), nowIso(), endsAt, examId || null]
   );
   const id = result.rows && result.rows[0] ? result.rows[0].id : null;
