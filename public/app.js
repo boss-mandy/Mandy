@@ -950,19 +950,21 @@
         return;
       }
     }
-    if (route.name === "admin" && state.user.role !== "admin") {
-      shell('<div class="empty">Administrator access is required.</div>', "profile", { back: true });
+    if (route.name === "admin") {
+      if (state.user.role !== "admin") {
+        shell('<div class="empty">Administrator access is required.</div>', "profile", { back: true });
+        return;
+      }
+      // The administrator portal is a separate application with its own sidebar layout.
+      window.location.href = "/admin";
       return;
     }
 
-    var needsBack = ["exam", "result", "doc", "profile"].indexOf(route.name) >= 0 || (route.name === "admin" && route.params.length > 0);
+    var needsBack = ["exam", "result", "doc", "profile"].indexOf(route.name) >= 0;
     shell('<div class="skeleton" style="height:120px"></div>', route.name === "doc" ? "library" : route.name, { back: needsBack });
 
     try {
-      if (route.name === "admin") {
-        if (!window.Admin) throw new Error("Admin interface failed to load. Refresh the page.");
-        await window.Admin.render(view(), route.params);
-      } else if (pages[route.name]) {
+      if (pages[route.name]) {
         await pages[route.name](view(), route.params);
       } else {
         view().innerHTML = '<div class="empty">Page not found. <a href="#/home">Go home</a></div>';
