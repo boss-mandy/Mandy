@@ -69,7 +69,7 @@ async function attemptQuestions(client, subjectId, examType, count, filters = {}
   }
   params.push(count);
   sql += ` ORDER BY RANDOM() LIMIT $${params.length}`;
-  const result = await client.query(sql, params);
+  const result = client ? await client.query(sql, params) : await query(sql, params);
   return result.rows;
 }
 
