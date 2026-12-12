@@ -1,0 +1,38 @@
+{
+  "existing_app": {
+    "file": "Scholars_Guide_Full_Banks-1.html",
+    "bytes": 9808703,
+    "title": "Scholars Guide — Full Chem &amp; English Banks",
+    "bank_subjects": {
+      "English": 1129,
+      "Biology": 914,
+      "Chemistry": 656,
+      "Physics": 677,
+      "Mathematics": 1
+    },
+    "questions_kept": 3377,
+    "dropped_invalid": 0,
+    "dropped_duplicates": 651,
+    "features_found": [
+      "subject/topic practice by year",
+      "timed quiz with review",
+      "bookmarks",
+      "notes",
+      "search",
+      "AI tutor textarea (template answers)",
+      "calculator",
+      "PDF diagram map",
+      "activation/product-key gate",
+      "WhatsApp support link"
+    ],
+    "gaps": [
+      "no public/ folder: server serves no student UI",
+      "admin.html is 1 byte",
+      "no PDF knowledge centre",
+      "no real AI (hardcoded answers)",
+      "no exam records, theory marking or results release",
+      "no topics/difficulty/pagination",
+      "no mobile bottom navigation"
+    ]
+  }
+}
