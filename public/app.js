@@ -201,9 +201,13 @@
         '<span class="ni">' + link[1] + "</span>" + link[2] + "</a>";
     }).join("");
 
+    /* Back navigation is available on every page except the dashboard, so a
+       student can never get stuck in a section on a phone. */
+    var showBack = options.back || activeKey !== "home";
+
     document.getElementById("app").innerHTML =
       '<header class="topbar">' +
-      (options.back ? '<button class="icon-btn back-btn" data-action="back" aria-label="Go back">‹</button>' : "") +
+      (showBack ? '<button class="icon-btn back-btn" data-action="back" aria-label="Go back">‹</button>' : "") +
       '<div class="brand"><div class="brand-mark">UTME</div><div class="brand-text">' +
       "<strong>The UTME Advantage</strong><span>" + esc(TITLES[activeKey] || "Learning") + "</span></div></div>" +
       '<button class="icon-btn" data-action="open-drawer" aria-label="Open menu">☰</button>' +
