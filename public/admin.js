@@ -687,9 +687,9 @@
         '<small class="muted">' + esc(doc.subject || "General") + (doc.topic ? " · " + esc(doc.topic) : "") +
         " · " + Number(doc.pages || 0) + " pages · " + Number(doc.chunks || doc.chunk_count || 0) + " indexed sections</small>" +
         (doc.description ? '<small class="muted" style="white-space:normal">' + esc(doc.description) + "</small>" : "") + "</div>" +
-        '<div class="row tight"><span class="chip ' + (doc.published ? "ok" : "warn") + '">' + (doc.published ? "published" : "draft") + "</span>" +
-        '<button class="btn sm" data-pdf-toggle="' + doc.id + '" data-value="' + (doc.published ? "0" : "1") + '">' +
-        (doc.published ? "Unpublish" : "Publish") + "</button>" +
+        '<div class="row tight"><span class="chip ' + (doc.status === "published" ? "ok" : "warn") + '">' + esc(doc.status || "draft") + "</span>" +
+        '<button class="btn sm" data-pdf-toggle="' + doc.id + '" data-value="' + (doc.status === "published" ? "draft" : "published") + '">' +
+        (doc.status === "published" ? "Unpublish" : "Publish") + "</button>" +
         '<button class="btn sm ghost" data-pdf-reindex="' + doc.id + '">Re-index</button>' +
         '<button class="btn sm danger" data-pdf-del="' + doc.id + '">Delete</button></div></div>';
     }).join("") || '<div class="empty">No documents uploaded yet.</div>';
@@ -720,7 +720,7 @@
       body.append("subject_id", form.subject_id.value || "");
       body.append("topic", form.topic.value.trim());
       body.append("description", form.description.value.trim());
-      body.append("published", form.published.checked ? "1" : "0");
+      body.append("publish", form.published.checked ? "1" : "0");
       submit.disabled = true;
       submit.textContent = "Uploading and indexing…";
       try {
@@ -741,7 +741,7 @@
         try {
           await api("/admin/pdfs/" + button.getAttribute("data-pdf-toggle"), {
             method: "PATCH",
-            body: { published: button.getAttribute("data-value") === "1" }
+            body: { status: button.getAttribute("data-value") }
           });
           await pdfLibrary(host);
         } catch (error) { toast(error.message, true); button.disabled = false; }
