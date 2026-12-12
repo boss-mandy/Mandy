@@ -441,16 +441,18 @@ router.post("/exams", asyncRoute(async (req, res) => {
   if (!subjectId) return res.status(400).json({ error: "Choose a subject." });
   const examType = String(body.exam_type || "JAMB").toUpperCase();
   if (!["WAEC", "JAMB"].includes(examType)) return res.status(400).json({ error: "exam_type must be WAEC or JAMB." });
-  await query(
+  const created = await query(
     `INSERT INTO cbt_exams(title, subject_id, exam_type, duration_minutes, instructions, scheduled_at,
                            published, results_released, pass_mark, question_count)
-     VALUES($1,$2,$3,$4,$5,$6,$7,FALSE,$8,$9)`,
+     VALUES($1,$2,$3,$4,$5,$6,$7,FALSE,$8,$9)
+     RETURNING id`,
     [title, subjectId, examType, int(body.duration_minutes, 60, 1, 240), text(body.instructions, 2000),
       body.scheduled_at ? new Date(body.scheduled_at).toISOString() : null,
       Boolean(body.published), int(body.pass_mark, 50, 0, 100), int(body.question_count, 40, 1, 200)]
   );
+  const newId = created.rows && created.rows[0] ? created.rows[0].id : null;
   await audit(req, "exam_create", title);
-  res.status(201).json({ message: "Examination created." });
+  res.status(201).json({ message: "Examination created.", exam: { id: newId, title } });
 }));
 
 router.patch("/exams/:id", asyncRoute(async (req, res) => {
