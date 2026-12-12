@@ -124,7 +124,9 @@ async function main() {
     const subjectName = subjects.data.subjects[0].name;
 
     const dashboard = await request("/api/dashboard", { token });
-    check("dashboard returns real counts", dashboard.status === 200 && Number(dashboard.data.stats.total_questions) > 0,
+    check("dashboard returns real counts", dashboard.status === 200 &&
+      Number(dashboard.data.stats.questions_available) > 0 &&
+      Number(dashboard.data.stats.subjects_available) > 0,
       JSON.stringify(dashboard.data.stats || {}).slice(0, 240));
 
     const questions = await request(`/api/subjects/${subjectId}/questions?limit=5`, { token });
