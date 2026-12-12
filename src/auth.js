@@ -1,22 +1,54 @@
 "use strict";
+const crypto = require("crypto");
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { asyncRoute, text, isEmail, audit } = require("./util");
 const { query, one } = require("./db");
 
-const JWT_SECRET = process.env.JWT_SECRET || "";
+const ENV_SECRET = (process.env.JWT_SECRET || "").trim();
 const TOKEN_TTL = "7d";
+let cachedSecret = ENV_SECRET.length >= 32 ? ENV_SECRET : "";
 
-function assertSecret() {
-  if (!JWT_SECRET || JWT_SECRET.length < 32) {
-    throw new Error("JWT_SECRET must be set to at least 32 characters.");
+/**
+ * Signing-key resolution.
+ *
+ * A configured JWT_SECRET always wins. When it is absent the platform generates
+ * a cryptographically random key once and keeps it in the database, so it never
+ * falls back to a shared or hard-coded default and sessions survive restarts.
+ */
+async function getSecret() {
+  if (cachedSecret) return cachedSecret;
+  if (ENV_SECRET) throw new Error("JWT_SECRET must be at least 32 characters when set.");
+
+  await query("CREATE TABLE IF NOT EXISTS cbt_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  const stored = await one("SELECT value FROM cbt_settings WHERE key=$1", ["jwt_secret"]);
+  if (stored && String(stored.value).length >= 32) {
+    cachedSecret = String(stored.value);
+    return cachedSecret;
   }
+
+  const generated = crypto.randomBytes(48).toString("hex");
+  try {
+    await query("INSERT INTO cbt_settings(key, value) VALUES($1,$2)", ["jwt_secret", generated]);
+  } catch {
+    /* a second instance created it first; read the winner below */
+  }
+  const confirmed = await one("SELECT value FROM cbt_settings WHERE key=$1", ["jwt_secret"]);
+  cachedSecret = confirmed && String(confirmed.value).length >= 32 ? String(confirmed.value) : generated;
+  return cachedSecret;
 }
 
-function makeToken(user) {
-  assertSecret();
-  return jwt.sign({ id: user.id, role: user.role, email: user.email }, JWT_SECRET, { expiresIn: TOKEN_TTL });
+async function assertSecret() {
+  await getSecret();
+}
+
+async function makeToken(user) {
+  return jwt.sign(
+    { id: user.id, role: user.role, email: user.email },
+    await getSecret(),
+    { expiresIn: TOKEN_TTL }
+  );
 }
 
 function readToken(req) {
@@ -26,11 +58,11 @@ function readToken(req) {
   return "";
 }
 
-function authenticate(req, res, next) {
+async function authenticate(req, res, next) {
   const token = readToken(req);
   if (!token) return res.status(401).json({ error: "Please sign in." });
   try {
-    req.user = jwt.verify(token, JWT_SECRET);
+    req.user = jwt.verify(token, await getSecret());
     return next();
   } catch {
     return res.status(401).json({ error: "Your session has expired. Please sign in again." });
@@ -99,7 +131,7 @@ router.post("/register", asyncRoute(async (req, res) => {
     const user = result.rows[0] || (await one("SELECT id,name,email,role,status,created_at FROM cbt_users WHERE email=$1", [email]));
     res.status(201).json({
       message: "Account created successfully.",
-      token: makeToken(user),
+      token: await makeToken(user),
       user: safeUser(user)
     });
   } catch (error) {
@@ -129,7 +161,7 @@ router.post("/login", asyncRoute(async (req, res) => {
   }
 
   await query("UPDATE cbt_users SET last_login_at=NOW() WHERE id=$1", [user.id]).catch(() => {});
-  res.json({ message: "Login successful.", token: makeToken(user), user: safeUser(user) });
+  res.json({ message: "Login successful.", token: await makeToken(user), user: safeUser(user) });
 }));
 
 router.get("/me", authenticate, asyncRoute(async (req, res) => {
@@ -156,4 +188,4 @@ router.post("/password", authenticate, asyncRoute(async (req, res) => {
   res.json({ message: "Password updated." });
 }));
 
-module.exports = { router, authenticate, loadAccount, adminOnly, safeUser, makeToken, assertSecret };
+module.exports = { router, authenticate, loadAccount, adminOnly, safeUser, makeToken, assertSecret, getSecret };
